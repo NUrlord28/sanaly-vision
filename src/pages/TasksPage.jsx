@@ -50,13 +50,32 @@ export default function TasksPage({ uid, selectedDate }) {
 
   const add = async () => {
     if (!text.trim()) return
-    await addTask(uid, { text: text.trim(), priority, time: taskTime || null })
-    setText(''); setTaskTime(''); setShowAdd(false)
+    
+    // ГАРАНТИРУЕМ, что берем дату, которую выбрал пользователь
+    // Если selectedDate передана из календаря, используем её
+    const finalDate = selectedDate || new Date()
+    const dateStr = format(finalDate, 'yyyy-MM-dd') 
+
+    await addTask(uid, {
+      text: text.trim(),
+      priority,
+      time: taskTime || null,
+      date: dateStr // Теперь в базу уйдет строка типа "2026-05-10"
+    })
+    
+    setText('')
+    setTaskTime('')
+    setShowAdd(false)
   }
 
   const now = new Date()
   const nowMin = now.getHours() * 60 + now.getMinutes()
-  const isToday = selectedDate && format(selectedDate, 'yyyy-MM-dd') === format(now, 'yyyy-MM-dd')
+  // Корректное сравнение дат
+  const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0)
+  const selectedStart = selectedDate ? new Date(new Date(selectedDate).getFullYear(), new Date(selectedDate).getMonth(), new Date(selectedDate).getDate()) : todayStart
+
+  const isToday = selectedStart.getTime() === todayStart.getTime()
+  const isFuture = selectedStart.getTime() > todayStart.getTime()
 
   const sorted = [...tasks].sort((a, b) => (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999))
   const withTime = sorted.filter(t => t.time)
@@ -67,6 +86,8 @@ export default function TasksPage({ uid, selectedDate }) {
   const wakeMin = toMin(wakeTime) || 420
   const sleepMin = toMin(sleepTime) || 1380
   const activeHours = Math.floor((sleepMin - wakeMin) / 60)
+
+  const dateLabel = selectedDate ? format(selectedDate, 'd MMMM, EEEE', { locale: ru }) : ''
 
   return (
     <div style={{ fontFamily: 'inherit' }}>
@@ -79,15 +100,30 @@ export default function TasksPage({ uid, selectedDate }) {
         .task-hov:hover { box-shadow:0 4px 16px rgba(0,0,0,0.12) !important; }
       `}</style>
 
-      {/* ── ШАПКА ── */}
+      {/* Дата заголовок */}
+      <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div>
+          <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', textTransform: 'capitalize' }}>
+            {dateLabel}
+          </div>
+          {isFuture && (
+            <div style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600, marginTop: 2 }}>
+              📅 Планирование на будущее
+            </div>
+          )}
+        </div>
+        <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent)' }}>
+          {pct}%
+        </div>
+      </div>
+
+      {/* ШАПКА */}
       <div style={{
         background: 'var(--surface)', border: '1px solid var(--border)',
         borderRadius: 20, padding: '18px 20px', marginBottom: 16,
         animation: 'fadeUp 0.35s ease'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-
-          {/* Подъём */}
           <div style={{
             flex: 1, background: 'var(--wake-bg)',
             borderRadius: 14, padding: '10px 14px',
@@ -96,16 +132,10 @@ export default function TasksPage({ uid, selectedDate }) {
             <span style={{ fontSize: 10, fontWeight: 700, color: '#667eea',
               letterSpacing: 1, textTransform: 'uppercase' }}>🌅 Подъём</span>
             <input type="time" value={wakeTime} onChange={e => setWakeTime(e.target.value)}
-              style={{
-                border: 'none', background: 'transparent',
-                fontSize: 22, fontWeight: 800, color: '#4F46E5',
-                fontFamily: 'inherit', outline: 'none', width: '100%'
-              }} />
+              style={{ border: 'none', background: 'transparent', fontSize: 22,
+                fontWeight: 800, color: '#4F46E5', fontFamily: 'inherit', outline: 'none', width: '100%' }} />
           </div>
-
           <div style={{ fontSize: 20, color: 'var(--text3)' }}>→</div>
-
-          {/* Сон */}
           <div style={{
             flex: 1, background: 'var(--sleep-bg)',
             borderRadius: 14, padding: '10px 14px',
@@ -114,25 +144,20 @@ export default function TasksPage({ uid, selectedDate }) {
             <span style={{ fontSize: 10, fontWeight: 700, color: '#764ba2',
               letterSpacing: 1, textTransform: 'uppercase' }}>🌙 Сон</span>
             <input type="time" value={sleepTime} onChange={e => setSleepTime(e.target.value)}
-              style={{
-                border: 'none', background: 'transparent',
-                fontSize: 22, fontWeight: 800, color: '#6D28D9',
-                fontFamily: 'inherit', outline: 'none', width: '100%'
-              }} />
+              style={{ border: 'none', background: 'transparent', fontSize: 22,
+                fontWeight: 800, color: '#6D28D9', fontFamily: 'inherit', outline: 'none', width: '100%' }} />
           </div>
-
-          {/* Прогресс-круг */}
           <div style={{ width: 64, height: 64, flexShrink: 0, position: 'relative',
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <svg width="64" height="64" style={{ position: 'absolute', transform: 'rotate(-90deg)' }}>
               <circle cx="32" cy="32" r="26" fill="none" stroke="var(--bg3)" strokeWidth="5"/>
               <circle cx="32" cy="32" r="26" fill="none" strokeWidth="5"
-                stroke="url(#prog)" strokeLinecap="round"
+                stroke="url(#prog2)" strokeLinecap="round"
                 strokeDasharray={`${2*Math.PI*26}`}
                 strokeDashoffset={`${2*Math.PI*26*(1-pct/100)}`}
                 style={{ transition: 'stroke-dashoffset 0.5s ease' }}/>
               <defs>
-                <linearGradient id="prog" x1="0%" y1="0%" x2="100%" y2="0%">
+                <linearGradient id="prog2" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" stopColor="#667eea"/>
                   <stop offset="100%" stopColor="#764ba2"/>
                 </linearGradient>
@@ -141,14 +166,9 @@ export default function TasksPage({ uid, selectedDate }) {
             <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--accent)', zIndex: 1 }}>{pct}%</div>
           </div>
         </div>
-
-        {/* Прогресс-бар */}
         <div style={{ height: 5, background: 'var(--bg3)', borderRadius: 3, overflow: 'hidden' }}>
-          <div style={{
-            height: '100%', borderRadius: 3, width: `${pct}%`,
-            background: 'linear-gradient(90deg,#667eea,#764ba2)',
-            transition: 'width 0.5s ease'
-          }}/>
+          <div style={{ height: '100%', borderRadius: 3, width: `${pct}%`,
+            background: 'linear-gradient(90deg,#667eea,#764ba2)', transition: 'width 0.5s ease' }}/>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
           <span style={{ fontSize: 11, color: 'var(--text3)' }}>{done} из {tasks.length} выполнено</span>
@@ -156,7 +176,7 @@ export default function TasksPage({ uid, selectedDate }) {
         </div>
       </div>
 
-      {/* ── ПЕРЕКЛЮЧАТЕЛЬ ── */}
+      {/* ПЕРЕКЛЮЧАТЕЛЬ */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 16 }}>
         {[['timeline','⏱ Таймлайн'],['list','📋 Список']].map(([v,l]) => (
           <button key={v} className="btn-hov" onClick={() => setViewMode(v)} style={{
@@ -174,7 +194,7 @@ export default function TasksPage({ uid, selectedDate }) {
         }}>{showAdd ? '✕ Закрыть' : '+ Задача'}</button>
       </div>
 
-      {/* ── ФОРМА ДОБАВЛЕНИЯ ── */}
+      {/* ФОРМА */}
       {showAdd && (
         <div style={{
           background: 'var(--surface)', border: '1.5px solid #667eea55',
@@ -182,6 +202,15 @@ export default function TasksPage({ uid, selectedDate }) {
           animation: 'popIn 0.2s ease',
           boxShadow: '0 4px 24px rgba(102,126,234,0.12)'
         }}>
+          {isFuture && (
+            <div style={{
+              background: 'rgba(102,126,234,0.1)', borderRadius: 10,
+              padding: '8px 12px', marginBottom: 12, fontSize: 13,
+              color: 'var(--accent)', fontWeight: 500
+            }}>
+              📅 Задача будет добавлена на {format(selectedDate, 'd MMMM', { locale: ru })}
+            </div>
+          )}
           <input value={text} onChange={e => setText(e.target.value)}
             placeholder="Название задачи..." autoFocus
             onKeyDown={e => e.key === 'Enter' && add()}
@@ -223,7 +252,7 @@ export default function TasksPage({ uid, selectedDate }) {
         </div>
       )}
 
-      {/* ── ТАЙМЛАЙН ── */}
+      {/* ТАЙМЛАЙН */}
       {viewMode === 'timeline' && (
         <div style={{ position: 'relative' }}>
           <div style={{
@@ -237,9 +266,7 @@ export default function TasksPage({ uid, selectedDate }) {
           {isToday && nowMin >= wakeMin && nowMin <= sleepMin && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, position: 'relative' }}>
               <div style={{ width: 46, textAlign: 'right', fontSize: 10,
-                fontWeight: 700, color: '#EF4444', flexShrink: 0 }}>
-                {format(now, 'HH:mm')}
-              </div>
+                fontWeight: 700, color: '#EF4444', flexShrink: 0 }}>{format(now, 'HH:mm')}</div>
               <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#EF4444',
                 flexShrink: 0, boxShadow: '0 0 0 3px #EF444433', zIndex: 1 }}/>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#EF4444',
@@ -259,9 +286,7 @@ export default function TasksPage({ uid, selectedDate }) {
               }}>
                 <div style={{ width: 46, textAlign: 'right', flexShrink: 0,
                   fontSize: 12, fontWeight: 700,
-                  color: isPast ? 'var(--text3)' : 'var(--text2)' }}>
-                  {t.time}
-                </div>
+                  color: isPast ? 'var(--text3)' : 'var(--text2)' }}>{t.time}</div>
                 <div style={{ width: 12, height: 12, borderRadius: '50%', flexShrink: 0,
                   background: t.done ? '#10B981' : pc.color,
                   border: '2px solid var(--surface)',
@@ -270,14 +295,12 @@ export default function TasksPage({ uid, selectedDate }) {
                 <div className="task-hov" style={{
                   flex: 1, background: t.done ? 'var(--bg2)' : pc.bgVar,
                   border: `1.5px solid ${t.done ? 'var(--border)' : pc.borderVar}`,
-                  borderRadius: 14, padding: '10px 14px',
-                  opacity: isPast ? 0.65 : 1
+                  borderRadius: 14, padding: '10px 14px', opacity: isPast ? 0.65 : 1
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <input type="checkbox" checked={t.done}
                       onChange={() => updateTask(uid, t.id, { done: !t.done })}
-                      style={{ width: 17, height: 17, accentColor: pc.color,
-                        cursor: 'pointer', flexShrink: 0 }}/>
+                      style={{ width: 17, height: 17, accentColor: pc.color, cursor: 'pointer', flexShrink: 0 }}/>
                     <span style={{ flex: 1, fontSize: 14, fontWeight: 500,
                       textDecoration: t.done ? 'line-through' : 'none',
                       color: t.done ? 'var(--text3)' : 'var(--text)' }}>{t.text}</span>
@@ -286,8 +309,7 @@ export default function TasksPage({ uid, selectedDate }) {
                       borderRadius: 6, flexShrink: 0 }}>{pc.label}</span>
                     <button onClick={() => deleteTask(uid, t.id)} style={{
                       color: 'var(--text3)', background: 'none', border: 'none',
-                      cursor: 'pointer', fontSize: 14, flexShrink: 0, padding: '0 2px'
-                    }}>✕</button>
+                      cursor: 'pointer', fontSize: 14, flexShrink: 0 }}>✕</button>
                   </div>
                 </div>
               </div>
@@ -317,8 +339,7 @@ export default function TasksPage({ uid, selectedDate }) {
                   }}>
                     <input type="checkbox" checked={t.done}
                       onChange={() => updateTask(uid, t.id, { done: !t.done })}
-                      style={{ width: 17, height: 17, accentColor: pc.color,
-                        cursor: 'pointer', flexShrink: 0 }}/>
+                      style={{ width: 17, height: 17, accentColor: pc.color, cursor: 'pointer', flexShrink: 0 }}/>
                     <span style={{ flex: 1, fontSize: 14,
                       textDecoration: t.done ? 'line-through' : 'none',
                       color: t.done ? 'var(--text3)' : 'var(--text)' }}>{t.text}</span>
@@ -337,13 +358,15 @@ export default function TasksPage({ uid, selectedDate }) {
           {tasks.length === 0 && (
             <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text3)' }}>
               <div style={{ fontSize: 44, marginBottom: 12 }}>🗓</div>
-              <p style={{ fontSize: 14 }}>Нет задач — нажми «+ Задача»</p>
+              <p style={{ fontSize: 14 }}>
+                {isFuture ? `Запланируй задачи на ${format(selectedDate, 'd MMMM', { locale: ru })}` : 'Нет задач — нажми «+ Задача»'}
+              </p>
             </div>
           )}
         </div>
       )}
 
-      {/* ── СПИСОК ── */}
+      {/* СПИСОК */}
       {viewMode === 'list' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {sorted.map((t, i) => {
@@ -359,16 +382,13 @@ export default function TasksPage({ uid, selectedDate }) {
               }}>
                 <input type="checkbox" checked={t.done}
                   onChange={() => updateTask(uid, t.id, { done: !t.done })}
-                  style={{ width: 18, height: 18, accentColor: pc.color,
-                    cursor: 'pointer', flexShrink: 0 }}/>
+                  style={{ width: 18, height: 18, accentColor: pc.color, cursor: 'pointer', flexShrink: 0 }}/>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 500,
                     textDecoration: t.done ? 'line-through' : 'none',
                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     color: 'var(--text)' }}>{t.text}</div>
-                  {t.time && (
-                    <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>⏰ {t.time}</div>
-                  )}
+                  {t.time && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2 }}>⏰ {t.time}</div>}
                 </div>
                 <span style={{ fontSize: 10, fontWeight: 600, color: pc.color,
                   background: pc.color+'22', padding: '2px 8px',
@@ -382,7 +402,9 @@ export default function TasksPage({ uid, selectedDate }) {
           {tasks.length === 0 && (
             <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text3)' }}>
               <div style={{ fontSize: 44, marginBottom: 12 }}>✅</div>
-              <p style={{ fontSize: 14 }}>Задач нет — добавь первую!</p>
+              <p style={{ fontSize: 14 }}>
+                {isFuture ? `Запланируй задачи на ${format(selectedDate, 'd MMMM', { locale: ru })}` : 'Задач нет — добавь первую!'}
+              </p>
             </div>
           )}
         </div>
@@ -393,14 +415,11 @@ export default function TasksPage({ uid, selectedDate }) {
 
 function TLMarker({ time, label, color, emoji }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10,
-      marginBottom: 12, position: 'relative' }}>
-      <div style={{ width: 46, textAlign: 'right', flexShrink: 0,
-        fontSize: 11, fontWeight: 700, color }}>{time}</div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, position: 'relative' }}>
+      <div style={{ width: 46, textAlign: 'right', flexShrink: 0, fontSize: 11, fontWeight: 700, color }}>{time}</div>
       <div style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-        background: color, display: 'flex', alignItems: 'center',
-        justifyContent: 'center', fontSize: 14, zIndex: 1,
-        boxShadow: `0 0 0 3px ${color}33`, marginLeft: -9 }}>
+        background: color, display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: 14, zIndex: 1, boxShadow: `0 0 0 3px ${color}33`, marginLeft: -9 }}>
         {emoji === '🌅' ? '☀' : '🌙'}
       </div>
       <div style={{ padding: '7px 14px', borderRadius: 12,
